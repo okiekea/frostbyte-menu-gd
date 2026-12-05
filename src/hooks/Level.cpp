@@ -120,6 +120,7 @@ class $modify(FBLevelBGL, GJBaseGameLayer) {
         GJBaseGameLayer::lightningFlash(from, to, color, lineWidth, duration, displacement, flash, opacity);
     }
 
+#ifndef FROSTBYTE_LITE
     // ---- Practice coins: collect coins in practice mode. ----
     void collisionCheckObjects(PlayerObject* player, std::vector<GameObject*>* objects, int count, float dt) {
         if (hacks::practiceCoins && m_isPracticeMode && player && objects) {
@@ -138,6 +139,7 @@ class $modify(FBLevelBGL, GJBaseGameLayer) {
         }
         GJBaseGameLayer::collisionCheckObjects(player, objects, count, dt);
     }
+#endif
 };
 
 // ---- No shaders ----

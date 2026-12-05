@@ -20,6 +20,16 @@ Around 84 toggles across seven tabs:
 Safe mode (on by default) stops progress from saving while a cheat is on.
 Nothing here has been tested much in game yet.
 
+## Full and Lite
+
+Each release has two files. Install one of them, not both (they share a mod ID).
+
+- **Full** (`frostbyte-menu-full.geode`): everything, with the blurred glass background.
+- **Lite** (`frostbyte-menu-lite.geode`): for slower PCs. No background blur,
+  animations off by default, and none of the hacks that add work every frame:
+  hitboxes, hitboxes on death, unlock FPS, music speed sync, pitch shift, solid
+  wave trail and practice coins.
+
 ## Building
 
 Needs the [Geode CLI and SDK](https://docs.geode-sdk.org/getting-started/geode-cli).
@@ -29,7 +39,15 @@ cmake -S . -B build
 cmake --build build --config RelWithDebInfo
 ```
 
-The build packages `chris.hack-panel.geode` and installs it into GD.
+The build packages `chris.hack-panel.geode` and installs it into GD. Add
+`-DGEODE_DONT_INSTALL_MODS=ON` to the first command to skip installing.
+
+For Lite, build in a separate folder:
+
+```
+cmake -S . -B build-lite -DFROSTBYTE_LITE=ON
+cmake --build build-lite --config RelWithDebInfo
+```
 
 ### Preview app
 

@@ -21,6 +21,7 @@ namespace ui {
         float* accent = nullptr;       // RGB, 0..1
         float* glassOpacity = nullptr; // 0..1
         char const* version = nullptr; // shown in the About section
+        char const* title = "Frostbyte Menu"; // header text
 
         void (*onChange)() = nullptr;        // a hack value changed (save it)
         void (*onTabChange)(int) = nullptr;  // the user picked another tab

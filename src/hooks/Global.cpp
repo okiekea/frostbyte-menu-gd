@@ -57,6 +57,7 @@ namespace {
     }
 }
 
+#ifndef FROSTBYTE_LITE
 // Applies audio changes once per frame, only when something changed.
 class $modify(FBAudioScheduler, CCScheduler) {
     void update(float dt) {
@@ -76,6 +77,7 @@ class $modify(FBAudioScheduler, CCScheduler) {
         if (pitch != s_appliedPitch) setMusicPitch(pitch);
     }
 };
+#endif
 
 // ---- Lock cursor: keep the mouse in the middle of the window while playing. ----
 class $modify(FBLockCursorPL, PlayLayer) {

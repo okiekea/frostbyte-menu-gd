@@ -179,6 +179,7 @@ class $modify(FBHardStreak, HardStreak) {
     }
 };
 
+#ifndef FROSTBYTE_LITE
 // ---- Solid wave trail: no see-through blending, no white pulse layer. ----
 class $modify(FBDrawNode, CCDrawNode) {
     bool drawPolygon(CCPoint* verts, unsigned int count, ccColor4F const& fill, float border, ccColor4F const& borderColor, BorderAlignment align) {
@@ -189,6 +190,7 @@ class $modify(FBDrawNode, CCDrawNode) {
         return CCDrawNode::drawPolygon(verts, count, fill, border, borderColor, align);
     }
 };
+#endif
 
 // ---- Triggers: hide/show player, level sound effects. ----
 class $modify(FBEffectObject, EffectGameObject) {

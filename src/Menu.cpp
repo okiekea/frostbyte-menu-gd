@@ -45,7 +45,11 @@ namespace {
             Mod::get()->setSavedValue("last-tab", index);
         };
         host.onClose = [] { setMenuOpen(false); };
+#ifdef FROSTBYTE_LITE
+        host.title = "Frostbyte Menu Lite";
+#else
         host.blurTexture = [] { return blur::texture(); };
+#endif
         return host;
     }
 }
@@ -67,9 +71,11 @@ $on_mod(Loaded) {
             ImGuiCocos::get().setVisible(s_menuOpen);
         })
         .setPreDrawCall([] {
+#ifndef FROSTBYTE_LITE
             if (s_menuOpen && ImGuiCocos::get().isInitialized()) {
                 blur::capture();
             }
+#endif
         })
         .draw([] {
             static ui::Host const host = makeHost();

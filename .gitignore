@@ -13,3 +13,4 @@ preview/shots/*
 *.user
 Thumbs.db
 .DS_Store
+build-lite/

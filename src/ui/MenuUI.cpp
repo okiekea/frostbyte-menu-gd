@@ -542,7 +542,7 @@ namespace {
             ImGui::PopFont();
             ImGui::PushFont(nullptr, 14.f);
             ImGui::PushStyleColor(ImGuiCol_Text, kMuted);
-            ImGui::Text("Frostbyte Menu %s", s_ui->version ? s_ui->version : "");
+            ImGui::Text("%s %s", s_ui->title ? s_ui->title : "Frostbyte Menu", s_ui->version ? s_ui->version : "");
             ImGui::TextUnformatted("Open or close it with Insert. Change the key in the mod's settings.");
             ImGui::TextUnformatted("Made with AI assistance.");
             ImGui::PopStyleColor();
@@ -669,7 +669,7 @@ namespace {
             float titleH = ImGui::GetFontSize();
             drawLogo(dl, {wMin.x + 32.f, wMin.y + kHeaderHeight / 2.f}, 11.f);
             ImGui::SetCursorPos({54.f, (kHeaderHeight - titleH) / 2.f - 1.f});
-            ImGui::TextUnformatted("Frostbyte Menu");
+            ImGui::TextUnformatted(s_ui->title ? s_ui->title : "Frostbyte Menu");
             ImGui::PopFont();
             close = closeButton({wMax.x - kHeaderHeight / 2.f, wMin.y + kHeaderHeight / 2.f});
 

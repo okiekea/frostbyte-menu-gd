@@ -7,6 +7,13 @@
 // for a number), add a row for it in src/ui/MenuUI.cpp, and hook whatever it
 // needs in src/hooks/.
 
+// Full vs Lite (see CMakeLists.txt): FB_FULL_LITE(full value, lite value).
+#ifdef FROSTBYTE_LITE
+#define FB_FULL_LITE(full, lite) lite
+#else
+#define FB_FULL_LITE(full, lite) full
+#endif
+
 // X(variable, saved key, default)
 #define FB_FLAGS(X)                                         \
     /* ---- Universal ---- */                               \
@@ -97,7 +104,7 @@
     X(resetPercentOnSave, "reset-percent-on-save", false)   \
     X(smoothTrail, "smooth-trail", false)                   \
     /* ---- Menu ---- */                                    \
-    X(animations, "animations", true)
+    X(animations, "animations", FB_FULL_LITE(true, false))
 
 // Numbers: X(variable, saved key, default)
 #define FB_VALUES(X)                              \
@@ -107,7 +114,7 @@
     X(autoKillPercent, "auto-kill-percent", 50.f) \
     X(respawnTime, "respawn-time", 0.5f)          \
     X(clickInterval, "click-interval", 2.f)       \
-    X(glassOpacity, "glass-opacity", 0.62f)
+    X(glassOpacity, "glass-opacity", FB_FULL_LITE(0.62f, 0.88f))
 
 namespace hacks {
 #define FB_DECLARE_FLAG(name, key, fallback) inline bool name = fallback;
@@ -141,7 +148,23 @@ namespace hacks {
 #undef FB_FLAG_ENTRY
 #undef FB_VALUE_ENTRY
 
+    // Left out of Lite because they add work every frame.
+    inline char const* const kLiteExcluded[] = {
+        "hitboxes", "hitboxes-on-death", "fps-unlock", "audio-sync",
+        "pitch-shift", "solid-wave", "practice-coins",
+    };
+
+    inline bool excluded(char const* key) {
+#ifdef FROSTBYTE_LITE
+        for (auto k : kLiteExcluded) {
+            if (std::strcmp(k, key) == 0) return true;
+        }
+#endif
+        return false;
+    }
+
     inline bool* flag(char const* key) {
+        if (excluded(key)) return nullptr;
         for (auto const& f : kFlags) {
             if (std::strcmp(f.key, key) == 0) return f.value;
         }
@@ -174,7 +197,7 @@ namespace hacks {
 
     inline void load() {
         auto mod = geode::Mod::get();
-        for (auto const& f : kFlags) *f.value = mod->getSavedValue<bool>(f.key, f.fallback);
+        for (auto const& f : kFlags) *f.value = !excluded(f.key) && mod->getSavedValue<bool>(f.key, f.fallback);
         for (auto const& v : kValues) *v.value = mod->getSavedValue<float>(v.key, v.fallback);
         accent[0] = mod->getSavedValue<float>("accent-r", accent[0]);
         accent[1] = mod->getSavedValue<float>("accent-g", accent[1]);
@@ -183,7 +206,9 @@ namespace hacks {
 
     inline void save() {
         auto mod = geode::Mod::get();
-        for (auto const& f : kFlags) mod->setSavedValue(f.key, *f.value);
+        for (auto const& f : kFlags) {
+            if (!excluded(f.key)) mod->setSavedValue(f.key, *f.value);
+        }
         for (auto const& v : kValues) mod->setSavedValue(v.key, *v.value);
         mod->setSavedValue("accent-r", accent[0]);
         mod->setSavedValue("accent-g", accent[1]);
