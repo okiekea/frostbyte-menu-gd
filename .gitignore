@@ -1,0 +1,15 @@
+# Build output
+build/
+preview/build/
+
+# Old design screenshots (the tab*.png ones are used in the README)
+preview/shots/*
+!preview/shots/tab[0-9].png
+
+# Editor and OS clutter
+.vs/
+.vscode/
+.idea/
+*.user
+Thumbs.db
+.DS_Store

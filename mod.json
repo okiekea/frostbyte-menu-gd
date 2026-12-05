@@ -1,0 +1,21 @@
+{
+	"geode": "6.1.0",
+	"gd": {
+		"win": "2.2091"
+	},
+	"id": "chris.hack-panel",
+	"name": "Frostbyte Menu",
+	"version": "v1.0.0",
+	"developer": "chris",
+	"description": "An in-game hack menu with noclip, speedhack, hitboxes and more. Made with AI assistance.",
+	"tags": ["utility", "gameplay"],
+	"settings": {
+		"toggle-menu": {
+			"type": "keybind",
+			"name": "Open / Close Menu",
+			"description": "Key that shows or hides the hack menu.",
+			"default": "Insert",
+			"category": "universal"
+		}
+	}
+}
