@@ -1,17 +1,23 @@
 #include "../Hacks.hpp"
 
+#include <Geode/modify/GameObject.hpp>
 #include <Geode/modify/PlayLayer.hpp>
 
 using namespace geode::prelude;
 
-// Shadow mode: black icons on a gray world, and only objects that have a
-// hitbox are drawn. Colors follow the toggle live; hiding objects happens
-// when the level loads.
+// Shadow mode: everything solid is pure black on a gray world, and only
+// objects that have a hitbox are drawn. Colors follow the toggle live;
+// hiding decoration and removing glow happens when the level loads.
 
 namespace {
     ccColor3B const kBlack = {0, 0, 0};
+    ccColor3B const kWhite = {255, 255, 255};
     ccColor3B const kBackground = {120, 120, 120};
     ccColor3B const kGround = {90, 90, 90};
+
+    bool shadowActive() {
+        return hacks::shadowMode && PlayLayer::get();
+    }
 
     // Objects you can touch: blocks, hazards, slopes, portals, orbs, pads,
     // coins and collectibles. Everything else is decoration.
@@ -27,19 +33,53 @@ namespace {
                 return true;
         }
     }
+
+    // Colors a node and everything under it (icon layers, the white "extra"
+    // and whitener sprites, glows, robot and spider parts).
+    void paintTree(CCNode* node, ccColor3B color) {
+        if (!node) return;
+        if (auto* rgba = typeinfo_cast<CCRGBAProtocol*>(node)) rgba->setColor(color);
+        for (auto* child : CCArrayExt<CCNode*>(node->getChildren())) paintTree(child, color);
+    }
 }
+
+// Every color GD gives a level object becomes black while shadow mode is on.
+class $modify(FBShadowObject, GameObject) {
+    void updateMainColor(ccColor3B const& color) {
+        GameObject::updateMainColor(shadowActive() ? kBlack : color);
+    }
+    void updateSecondaryColor(ccColor3B const& color) {
+        GameObject::updateSecondaryColor(shadowActive() ? kBlack : color);
+    }
+    void setGlowColor(ccColor3B const& color) {
+        GameObject::setGlowColor(shadowActive() ? kBlack : color);
+    }
+};
 
 class $modify(FBShadowPL, PlayLayer) {
     struct Fields {
         bool applied = false;
         ccColor3B background;
         ccColor3B ground;
+        ccColor3B line;
+        bool lineBlend = true;
         bool customGlow[2] = {};
         ccColor3B glow[2];
     };
 
     void addObject(GameObject* object) {
-        if (hacks::shadowMode && object && !hasHitbox(object)) object->m_isHide = true;
+        if (hacks::shadowMode && object) {
+            if (!hasHitbox(object)) {
+                object->m_isHide = true;
+            }
+            else {
+                // No glow outline, no colored particles, and black even for
+                // objects GD never recolors (portals, orbs, pads, coins).
+                object->m_hasNoGlow = true;
+                object->m_hasParticles = false;
+                paintTree(object, kBlack);
+            }
+        }
         PlayLayer::addObject(object);
     }
 
@@ -54,18 +94,35 @@ class $modify(FBShadowPL, PlayLayer) {
             player->setColor(kBlack);
             player->setSecondColor(kBlack);
             player->enableCustomGlowColor(kBlack);
+            player->updateGlowColor();
+            paintTree(player, kBlack);
             if (player->m_regularTrail) player->m_regularTrail->setColor(kBlack);
             if (player->m_waveTrail) player->m_waveTrail->setColor(kBlack);
+            return;
         }
-        else {
-            player->setColor(player->m_playerColor1);
-            player->setSecondColor(player->m_playerColor2);
-            if (f.customGlow[index]) player->enableCustomGlowColor(f.glow[index]);
-            else player->disableCustomGlowColor();
-            if (player->m_regularTrail) player->m_regularTrail->setColor(player->m_playerColor2);
-            if (player->m_waveTrail) player->m_waveTrail->setColor(player->m_playerColor2);
-        }
+        // Back to normal: extra layers are white by default, then GD's own colors.
+        paintTree(player, kWhite);
+        player->setColor(player->m_playerColor1);
+        player->setSecondColor(player->m_playerColor2);
+        if (f.customGlow[index]) player->enableCustomGlowColor(f.glow[index]);
+        else player->disableCustomGlowColor();
         player->updateGlowColor();
+        if (player->m_robotSprite) player->m_robotSprite->updateColors();
+        if (player->m_spiderSprite) player->m_spiderSprite->updateColors();
+        if (player->m_regularTrail) player->m_regularTrail->setColor(player->m_playerColor2);
+        if (player->m_waveTrail) player->m_waveTrail->setColor(player->m_playerColor2);
+    }
+
+    void paintGround(ccColor3B ground, ccColor3B line, bool blend) {
+        for (auto* layer : {m_groundLayer, m_groundLayer2}) {
+            if (!layer) continue;
+            layer->updateGround01Color(ground);
+            layer->updateGround02Color(ground);
+            if (layer->m_lineSprite) {
+                layer->updateLineBlend(blend);
+                layer->m_lineSprite->setColor(line);
+            }
+        }
     }
 
     void postUpdate(float dt) {
@@ -76,17 +133,17 @@ class $modify(FBShadowPL, PlayLayer) {
         if (hacks::shadowMode) {
             if (!f.applied) {
                 if (m_background) f.background = m_background->getColor();
-                if (m_groundLayer && m_groundLayer->m_ground1Sprite) f.ground = m_groundLayer->m_ground1Sprite->getColor();
+                if (m_groundLayer) {
+                    if (m_groundLayer->m_ground1Sprite) f.ground = m_groundLayer->m_ground1Sprite->getColor();
+                    if (m_groundLayer->m_lineSprite) f.line = m_groundLayer->m_lineSprite->getColor();
+                    f.lineBlend = m_groundLayer->m_blendLine;
+                }
             }
             this->paintPlayer(m_player1, 0, true);
             this->paintPlayer(m_player2, 1, true);
             f.applied = true;
             if (m_background) m_background->setColor(kBackground);
-            for (auto* ground : {m_groundLayer, m_groundLayer2}) {
-                if (!ground) continue;
-                ground->updateGround01Color(kGround);
-                ground->updateGround02Color(kGround);
-            }
+            this->paintGround(kGround, kBlack, false);
             if (m_middleground) m_middleground->setVisible(false);
             return;
         }
@@ -95,11 +152,7 @@ class $modify(FBShadowPL, PlayLayer) {
         this->paintPlayer(m_player1, 0, false);
         this->paintPlayer(m_player2, 1, false);
         if (m_background) m_background->setColor(f.background);
-        for (auto* ground : {m_groundLayer, m_groundLayer2}) {
-            if (!ground) continue;
-            ground->updateGround01Color(f.ground);
-            ground->updateGround02Color(f.ground);
-        }
+        this->paintGround(f.ground, f.line, f.lineBlend);
         if (m_middleground) m_middleground->setVisible(true);
         f.applied = false;
     }

@@ -357,7 +357,7 @@ namespace {
 
     void drawVisual() {
         section("Overlays");
-        option("Shadow Mode", flag("shadow-mode"), "Black icons on a gray world, with only objects you can touch shown. Decoration hides when a level loads.");
+        option("Shadow Mode", flag("shadow-mode"), "Everything solid turns pure black on a gray world, and only objects you can touch are shown. Restart the level after turning it on.");
         option("Show Hitboxes", flag("hitboxes"), "Shows hitboxes outside of practice mode.");
         option("Hitboxes on Death", flag("hitboxes-on-death"), "Shows hitboxes only after you die, to see what hit you.");
         option("Show FPS", flag("show-fps"), "Shows an FPS counter in the top left corner.");
