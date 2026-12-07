@@ -2,6 +2,7 @@
 
 #include <Geode/modify/GameObject.hpp>
 #include <Geode/modify/PlayLayer.hpp>
+#include <unordered_set>
 
 using namespace geode::prelude;
 
@@ -14,6 +15,10 @@ namespace {
     ccColor3B const kWhite = {255, 255, 255};
     ccColor3B const kBackground = {120, 120, 120};
     ccColor3B const kGround = {90, 90, 90};
+
+    // Decoration hidden in this level. GD shows objects again as you reach
+    // them, so the hooks below keep these invisible.
+    std::unordered_set<GameObject*> s_hidden;
 
     bool shadowActive() {
         return hacks::shadowMode && PlayLayer::get();
@@ -45,6 +50,14 @@ namespace {
 
 // Every color GD gives a level object becomes black while shadow mode is on.
 class $modify(FBShadowObject, GameObject) {
+    void setVisible(bool visible) {
+        if (visible && shadowActive() && s_hidden.contains(this)) visible = false;
+        GameObject::setVisible(visible);
+    }
+    void setOpacity(GLubyte opacity) {
+        if (shadowActive() && s_hidden.contains(this)) opacity = 0;
+        GameObject::setOpacity(opacity);
+    }
     void updateMainColor(ccColor3B const& color) {
         GameObject::updateMainColor(shadowActive() ? kBlack : color);
     }
@@ -67,10 +80,26 @@ class $modify(FBShadowPL, PlayLayer) {
         ccColor3B glow[2];
     };
 
+    bool init(GJGameLevel* level, bool dontCreateObjects) {
+        s_hidden.clear();
+        return PlayLayer::init(level, dontCreateObjects);
+    }
+
+    void onQuit() {
+        s_hidden.clear();
+        PlayLayer::onQuit();
+    }
+
     void addObject(GameObject* object) {
         if (hacks::shadowMode && object) {
             if (!hasHitbox(object)) {
-                object->m_isHide = true;
+                s_hidden.insert(object);
+                object->m_hasNoGlow = true;
+                object->m_hasParticles = false;
+                PlayLayer::addObject(object);
+                object->setVisible(false);
+                object->setOpacity(0);
+                return;
             }
             else {
                 // No glow outline, no colored particles, and black even for
