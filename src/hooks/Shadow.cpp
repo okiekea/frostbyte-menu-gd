@@ -41,6 +41,26 @@ namespace {
 
     // Silhouette shader: every pixel that isn't (nearly) see-through is drawn
     // solid black, so GD's half-transparent block gradients become opaque.
+    // Our own copy of cocos's sprite vertex shader (the exported one isn't
+    // safe to read from a mod). Cocos adds the CC_MVPMatrix uniform itself.
+    char const* kSilhouetteVert = R"(
+attribute vec4 a_position;
+attribute vec2 a_texCoord;
+attribute vec4 a_color;
+#ifdef GL_ES
+varying lowp vec4 v_fragmentColor;
+varying mediump vec2 v_texCoord;
+#else
+varying vec4 v_fragmentColor;
+varying vec2 v_texCoord;
+#endif
+void main() {
+    gl_Position = CC_MVPMatrix * a_position;
+    v_fragmentColor = a_color;
+    v_texCoord = a_texCoord;
+}
+)";
+
     char const* kSilhouetteFrag = R"(
 #ifdef GL_ES
 precision lowp float;
@@ -58,7 +78,7 @@ void main() {
     CCGLProgram* silhouetteProgram() {
         static CCGLProgram* program = [] () -> CCGLProgram* {
             auto* p = new CCGLProgram();
-            if (!p->initWithVertexShaderByteArray(ccPositionTextureColor_vert, kSilhouetteFrag)) {
+            if (!p->initWithVertexShaderByteArray(kSilhouetteVert, kSilhouetteFrag)) {
                 p->release();
                 return nullptr;
             }
