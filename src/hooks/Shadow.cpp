@@ -39,6 +39,59 @@ namespace {
         }
     }
 
+    // Silhouette shader: every pixel that isn't (nearly) see-through is drawn
+    // solid black, so GD's half-transparent block gradients become opaque.
+    char const* kSilhouetteFrag = R"(
+#ifdef GL_ES
+precision lowp float;
+#endif
+varying vec4 v_fragmentColor;
+varying vec2 v_texCoord;
+uniform sampler2D CC_Texture0;
+void main() {
+    float alpha = texture2D(CC_Texture0, v_texCoord).a * v_fragmentColor.a;
+    if (alpha < 0.1) discard;
+    gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);
+}
+)";
+
+    CCGLProgram* silhouetteProgram() {
+        static CCGLProgram* program = [] () -> CCGLProgram* {
+            auto* p = new CCGLProgram();
+            if (!p->initWithVertexShaderByteArray(ccPositionTextureColor_vert, kSilhouetteFrag)) {
+                p->release();
+                return nullptr;
+            }
+            p->addAttribute(kCCAttributeNamePosition, kCCVertexAttrib_Position);
+            p->addAttribute(kCCAttributeNameColor, kCCVertexAttrib_Color);
+            p->addAttribute(kCCAttributeNameTexCoord, kCCVertexAttrib_TexCoords);
+            if (!p->link()) {
+                p->release();
+                return nullptr;
+            }
+            p->updateUniforms();
+            return p; // kept for the rest of the session
+        }();
+        return program;
+    }
+
+    // Swaps textured sprites (and sprite batches) between GD's normal shader
+    // and the silhouette one. Sprites inside a batch draw with the batch's
+    // shader, so batches aren't walked into.
+    void setSilhouette(CCNode* node, bool on) {
+        if (!node) return;
+        auto* cache = CCShaderCache::sharedShaderCache();
+        auto* normal = cache->programForKey(kCCShader_PositionTextureColor);
+        auto* alphaTest = cache->programForKey(kCCShader_PositionTextureColorAlphaTest);
+        auto* silhouette = silhouetteProgram();
+        if (!silhouette) return;
+        auto* current = node->getShaderProgram();
+        if (on && current && (current == normal || current == alphaTest)) node->setShaderProgram(silhouette);
+        else if (!on && current == silhouette) node->setShaderProgram(normal);
+        if (typeinfo_cast<CCSpriteBatchNode*>(node)) return;
+        for (auto* child : CCArrayExt<CCNode*>(node->getChildren())) setSilhouette(child, on);
+    }
+
     // Colors a node and everything under it (icon layers, the white "extra"
     // and whitener sprites, glows, robot and spider parts).
     void paintTree(CCNode* node, ccColor3B color) {
@@ -72,6 +125,7 @@ class $modify(FBShadowObject, GameObject) {
 class $modify(FBShadowPL, PlayLayer) {
     struct Fields {
         bool applied = false;
+        int frames = 0;
         ccColor3B background;
         ccColor3B ground;
         ccColor3B line;
@@ -173,11 +227,16 @@ class $modify(FBShadowPL, PlayLayer) {
             f.applied = true;
             if (m_background) m_background->setColor(kBackground);
             this->paintGround(kGround, kBlack, false);
+            // New sprites and batches appear as the level goes on; catch them
+            // a few times a second.
+            if (f.frames++ % 15 == 0) setSilhouette(m_objectLayer, true);
             if (m_middleground) m_middleground->setVisible(false);
             return;
         }
 
-        // Turned off mid-level: put the colors back.
+        // Turned off mid-level: put the colors and shaders back.
+        setSilhouette(m_objectLayer, false);
+        f.frames = 0;
         this->paintPlayer(m_player1, 0, false);
         this->paintPlayer(m_player2, 1, false);
         if (m_background) m_background->setColor(f.background);
