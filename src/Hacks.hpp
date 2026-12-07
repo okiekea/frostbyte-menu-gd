@@ -28,6 +28,7 @@
     X(noShortNumbers, "no-short-numbers", false)            \
     X(transparentLists, "transparent-lists", false)         \
     /* ---- Visual ---- */                                  \
+    X(shadowMode, "shadow-mode", false)                          \
     X(hitboxes, "hitboxes", false)                          \
     X(hitboxesOnDeath, "hitboxes-on-death", false)          \
     X(showFps, "show-fps", false)                           \
