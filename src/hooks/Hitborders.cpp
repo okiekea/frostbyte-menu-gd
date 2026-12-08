@@ -6,10 +6,11 @@
 using namespace geode::prelude;
 
 // ---- Hitborders: the player's hitbox as a dot, every other hitbox grown to
-// match (see src/hitborders/Geometry.hpp). Everything grows by the player's
-// outer (red) hitbox, so the dot sits right on a blue line while you slide
-// along a block. Red: hazards. Blue: solid blocks. Green: orbs, pads,
-// portals and collectibles. Round hazards follow GD's own circle checks (drawRoundHazard).
+// match (see src/hitborders/Geometry.hpp). Red: hazards, grown by the
+// player's outer (red) hitbox, which is what they kill. Blue: solid blocks,
+// grown by the inner (blue) hitbox, the one that gets crushed. Green: orbs,
+// pads, portals and collectibles, grown by the outer hitbox that triggers
+// them. Round hazards follow GD's own circle checks (drawRoundHazard).
 // Slopes are left out: GD's slope collision isn't a plain shape.
 
 #ifndef FROSTBYTE_LITE
@@ -37,6 +38,13 @@ namespace {
             default:
                 return Kind::Trigger;
         }
+    }
+
+    // Inner (blue) hitbox side in units, from the GD docs' player hitbox table:
+    // 9 normal, 10 mini, 3 for the wave.
+    float innerSize(PlayerObject* player) {
+        if (player->m_isDart) return 3.f;
+        return player->m_vehicleSize < 1.f ? 10.f : 9.f;
     }
 
     // The object's own hitbox as a convex shape (empty if it has none).
@@ -132,6 +140,7 @@ class $modify(FBHitbordersPL, PlayLayer) {
         // Player 1's size sets the growth; in dual mode both players get a dot.
         auto const& outer = m_player1->getObjectRect();
         float outerHW = outer.size.width / 2.f, outerHH = outer.size.height / 2.f;
+        float innerH = innerSize(m_player1) / 2.f;
         // Which of GD's two round-hazard checks this level uses. Assumed from
         // the setting's description; the code that picks one is inlined.
         bool fixedRadius = m_levelSettings && m_levelSettings->m_fixRadiusCollision;
@@ -157,7 +166,8 @@ class $modify(FBHitbordersPL, PlayLayer) {
                     Kind kind = kindOf(object);
                     if (kind == Kind::None) continue;
 
-                    float hw = outerHW, hh = outerHH;
+                    float hw = kind == Kind::Solid ? innerH : outerHW;
+                    float hh = kind == Kind::Solid ? innerH : outerHH;
                     auto const& color = kind == Kind::Hazard ? red : kind == Kind::Solid ? blue : green;
 
                     if (object->m_objectRadius > 0.f && kind == Kind::Hazard) {

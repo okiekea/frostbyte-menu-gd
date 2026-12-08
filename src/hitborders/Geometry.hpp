@@ -4,8 +4,8 @@
 // from GD or Geode, so it can be tested on its own.
 //
 // Hitborders shrink the player's hitbox to a point and grow every other
-// hitbox by the player's size instead (a Minkowski sum). The player then
-// touches something exactly when that point reaches its grown shape, so the
+// hitbox by the player's size instead (a Minkowski sum). The player then dies,
+// lands or hits an orb exactly when that point enters a grown shape, so the
 // gaps you see are the real room you have.
 
 #include <vector>
