@@ -1,5 +1,6 @@
 #include "Hacks.hpp"
 #include "Blur.hpp"
+#include "macro/Macro.hpp"
 #include "ui/MenuUI.hpp"
 
 #include <imgui-cocos.hpp>
@@ -25,6 +26,25 @@ namespace {
         }
     }
 
+    ui::MacroHost makeMacroHost() {
+        ui::MacroHost m;
+        m.state = [] { return static_cast<int>(macro::state()); };
+        m.setState = [](int state) { macro::setState(static_cast<macro::State>(state)); };
+        m.inputCount = [] { return static_cast<int>(macro::current().inputs.size()); };
+        m.playIndex = [] { return static_cast<int>(macro::playIndex()); };
+        m.levelName = [] { return macro::current().levelName.c_str(); };
+        m.clear = [] { macro::clear(); };
+        m.fileCount = [] { return static_cast<int>(macro::files().size()); };
+        m.fileName = [](int i) { return macro::files()[static_cast<std::size_t>(i)].c_str(); };
+        m.refresh = [] { macro::refreshFiles(); };
+        m.save = [](char const* name) { return macro::save(name); };
+        m.load = [](char const* name) { return macro::load(name); };
+        m.remove = [](char const* name) { return macro::remove(name); };
+        m.openFolder = [] { macro::openFolder(); };
+        m.message = [] { return macro::message().c_str(); };
+        return m;
+    }
+
     ui::Host makeHost() {
         ui::Host host;
         host.flag = [](char const* key) { return hacks::flag(key); };
@@ -45,6 +65,8 @@ namespace {
             Mod::get()->setSavedValue("last-tab", index);
         };
         host.onClose = [] { setMenuOpen(false); };
+        static ui::MacroHost const macroHost = makeMacroHost();
+        host.macro = &macroHost;
 #ifdef FROSTBYTE_LITE
         host.title = "Frostbyte Menu Lite";
 #else
@@ -59,6 +81,7 @@ $on_mod(Loaded) {
     hacks::updateFpsLabel();
     if (hacks::fpsUnlock) hacks::applyFpsCap();
     ui::setTab(Mod::get()->getSavedValue<int>("last-tab", 0));
+    macro::refreshFiles();
 
     ImGuiCocos::get()
         .setup([] {

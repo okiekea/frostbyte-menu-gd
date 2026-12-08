@@ -131,6 +131,8 @@ namespace hacks {
     // by Auto Kill to get past noclip.
     inline bool menuOpen = false;
     inline bool forceDeath = false;
+    // Set by src/macro/Macro.cpp while a macro is playing back.
+    inline bool macroPlaying = false;
 
     struct Flag {
         char const* key;
@@ -193,7 +195,7 @@ namespace hacks {
     inline bool cheatActive() {
         return noclip || jumpHack || autoclicker || (speedhack && speed != 1.0f) ||
             forcePlatformer || legacyReverse || zeroPercentPractice || practiceCoins ||
-            checkpointLimit || noHideTrigger;
+            checkpointLimit || noHideTrigger || macroPlaying;
     }
 
     inline void load() {

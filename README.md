@@ -7,7 +7,7 @@ A frosted-glass ImGui hack menu for Geometry Dash 2.2091 (Windows), built as a
 
 ## What's in it
 
-Around 84 toggles across seven tabs:
+Around 84 toggles across seven tabs, plus a macro recorder:
 
 - **Universal**: speedhack (with music sync), FPS unlock, pitch shift, no transitions, keep running in background, lock cursor, safe mode
 - **Visual**: hitboxes, FPS counter, accurate percentage, no shake / glow / particles / shaders / portal lightning, hide parts of the level UI
@@ -15,10 +15,27 @@ Around 84 toggles across seven tabs:
 - **Level**: auto practice, practice coins, force platformer, freeze attempts, legacy reverse physics
 - **Bypass**: unlock icons, shops, vaults and main levels, text limits, comment history, low volume
 - **Creator**: copy any level, verify bypass, level edit, free scroll, hide triggers, custom object bypass
+- **Macro**: record your inputs in a level and play them back, saved as `.frm` files
 - **Menu**: accent color, glass opacity, animations
 
 Safe mode (on by default) stops progress from saving while a cheat is on.
 Nothing here has been tested much in game yet.
+
+## Macros
+
+The Macro tab records every jump and left/right press by physics tick, so a
+macro plays back the same at any frame rate or speedhack setting.
+
+- **Record**: play the level. Restarting drops everything, and dying at a
+  practice checkpoint drops what came after it, so the macro ends up as the
+  run you finished.
+- **Play**: the macro presses the buttons and your own clicks are ignored.
+  Playback counts as a cheat for safe mode.
+- **Save / Load**: macros are `.frm` files in the mod's save folder under
+  `macros` (the tab's "Open folder" button goes there).
+
+The `.frm` format is documented at the top of `src/macro/Frm.hpp`. Like the
+rest of the mod, this hasn't been tested much in game yet.
 
 ## Full and Lite
 
@@ -62,6 +79,8 @@ preview/build/RelWithDebInfo/frostbyte-preview.exe
 ```
 
 `--shot out.png --tab N` renders one frame to a PNG instead of opening a window.
+`--macro 1` (or `2`) shows the Macro tab recording (or playing). The Macro tab
+in the preview uses made-up data and doesn't touch any files.
 
 ## Credits
 

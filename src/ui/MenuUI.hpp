@@ -5,6 +5,26 @@
 // the menu through this, so the preview always matches the game.
 
 namespace ui {
+    // The Macro tab's view of the host's recorder. Any of these may be null.
+    struct MacroHost {
+        int (*state)() = nullptr;            // 0 off, 1 recording, 2 playing
+        void (*setState)(int) = nullptr;
+        int (*inputCount)() = nullptr;       // inputs in the current macro
+        int (*playIndex)() = nullptr;        // inputs played so far
+        char const* (*levelName)() = nullptr; // level the macro was made on
+        void (*clear)() = nullptr;
+
+        // Saved .frm files, by name without the extension.
+        int (*fileCount)() = nullptr;
+        char const* (*fileName)(int) = nullptr;
+        void (*refresh)() = nullptr;
+        bool (*save)(char const* name) = nullptr;
+        bool (*load)(char const* name) = nullptr;
+        bool (*remove)(char const* name) = nullptr;
+        void (*openFolder)() = nullptr;
+        char const* (*message)() = nullptr;  // result of the last file action
+    };
+
     // What the menu reads and changes, and how it talks back to its host.
     struct Host {
         // On/off values by key ("noclip", "hitboxes", ...), or null if the
@@ -28,6 +48,7 @@ namespace ui {
         void (*onClose)() = nullptr;         // the close button was clicked
         unsigned (*blurTexture)() = nullptr; // GL texture of the blurred screen
                                              // (bottom-up UVs), or 0 for none
+        MacroHost const* macro = nullptr;    // the Macro tab, or null to hide it
     };
 
     // Call once ImGui exists (and again whenever its fonts are rebuilt).

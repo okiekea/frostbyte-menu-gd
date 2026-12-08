@@ -4,10 +4,11 @@
 //   frostbyte-preview                      open a window you can click around in
 //                                          (F12 saves preview.png)
 //   frostbyte-preview --shot out.png       render once and save a PNG
-//       --tab N          open tab N (0 Universal, 1 Visual, 2 Player, 3 Level, 4 Bypass, 5 Creator, 6 Menu)
+//       --tab N          open tab N (0 Universal, 1 Visual, 2 Player, 3 Level, 4 Bypass, 5 Creator, 6 Macro, 7 Menu)
 //       --hover X,Y      put the mouse at X,Y (pixels) before the shot
 //       --size WxH       canvas size (default 1280x720)
 //       --bg file.png    background image (default assets/background.png)
+//       --macro N        Macro tab state: 0 off, 1 recording, 2 playing
 
 #include "ui/MenuUI.hpp"
 
@@ -55,6 +56,41 @@ namespace {
     float g_glassOpacity = 0.62f;
     bool g_open = true;
     unsigned g_blurTex = 0;
+
+    // A stand-in macro recorder for the Macro tab (nothing is read or written).
+    int g_macroState = 0;
+    int g_macroInputs = 132;
+    std::vector<std::string> g_macroFiles = {"bloodbath attempt", "stereo madness", "the nightmare 100"};
+    std::string g_macroMessage = "Loaded stereo madness.frm.";
+
+    ui::MacroHost makeMacroHost() {
+        ui::MacroHost m;
+        m.state = [] { return g_macroState; };
+        m.setState = [](int s) { g_macroState = s; };
+        m.inputCount = [] { return g_macroInputs; };
+        m.playIndex = [] { return g_macroInputs / 3; };
+        m.levelName = [] { return "Stereo Madness"; };
+        m.clear = [] { g_macroInputs = 0; };
+        m.fileCount = [] { return int(g_macroFiles.size()); };
+        m.fileName = [](int i) { return g_macroFiles[size_t(i)].c_str(); };
+        m.refresh = [] {};
+        m.save = [](char const* name) {
+            g_macroFiles.push_back(name);
+            g_macroMessage = std::string("Saved ") + name + ".frm.";
+            return true;
+        };
+        m.load = [](char const* name) {
+            g_macroMessage = std::string("Loaded ") + name + ".frm.";
+            return true;
+        };
+        m.remove = [](char const* name) {
+            g_macroFiles.erase(std::find(g_macroFiles.begin(), g_macroFiles.end(), std::string(name)));
+            g_macroMessage = std::string("Deleted ") + name + ".frm.";
+            return true;
+        };
+        m.message = [] { return g_macroMessage.c_str(); };
+        return m;
+    }
 
     // ---------- images (Windows Imaging Component, no extra libraries) ----------
 
@@ -246,6 +282,8 @@ namespace {
                 h.version = "v1.0.0";
                 h.onClose = [] { g_open = false; };
                 h.blurTexture = [] { return g_blurTex; };
+                static ui::MacroHost const macroHost = makeMacroHost();
+                h.macro = &macroHost;
                 return h;
             }();
             ui::draw(host);
@@ -273,6 +311,7 @@ int main(int argc, char** argv) {
         else if (a == "--hover") std::sscanf(next().c_str(), "%f,%f", &hoverX, &hoverY);
         else if (a == "--size") std::sscanf(next().c_str(), "%dx%d", &width, &height);
         else if (a == "--bg") bgPath = next();
+        else if (a == "--macro") g_macroState = std::atoi(next().c_str());
         else {
             std::printf("Unknown option %s (see the top of preview/main.cpp)\n", a.c_str());
             return 1;

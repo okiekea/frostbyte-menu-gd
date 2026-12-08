@@ -7,6 +7,8 @@
 #include <cctype>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
+#include <cstring>
 #include <cmath>
 #include <string>
 #include <filesystem>
@@ -281,14 +283,48 @@ namespace {
         ImGui::Dummy({0.f, 4.f});
     }
 
+    constexpr float kSliderLabelWidth = 96.f;
+    constexpr float kSliderValueWidth = 64.f;
+
+    // A slider's muted label, leaving the cursor where the slider goes. Long
+    // labels push the slider over rather than running into it.
+    void sliderLabel(char const* label) {
+        // SameLine() measures from the window's edge, so add where the row starts.
+        float startX = ImGui::GetCursorPosX();
+        fieldLabel(label);
+        ImGui::SameLine(startX + std::max(kSliderLabelWidth, ImGui::CalcTextSize(label).x + 14.f));
+    }
+
+    // Slider `width` wide, with its value printed to the right of the track
+    // instead of on it, where the grab would cover it. Values snap to the
+    // decimals `format` shows, like a normal ImGui slider.
+    bool slider(char const* id, float* value, float min, float max, char const* format, float width) {
+        int decimals = 0;
+        if (char const* dot = std::strchr(format, '.')) decimals = std::max(0, std::atoi(dot + 1));
+        ImGui::SetNextItemWidth(std::max(40.f, width - kSliderValueWidth - ImGui::GetStyle().ItemSpacing.x));
+        bool changedNow = ImGui::SliderFloat(id, value, min, max, "",
+            ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_NoInput | ImGuiSliderFlags_NoRoundToFormat);
+        if (changedNow) {
+            float step = std::pow(10.f, static_cast<float>(-decimals));
+            *value = std::clamp(std::round(*value / step) * step, min, max);
+        }
+        char text[32];
+        std::snprintf(text, sizeof(text), format, *value);
+        ImGui::SameLine();
+        float textW = ImGui::CalcTextSize(text).x;
+        ImGui::SetCursorPosX(ImGui::GetCursorPosX() + std::max(0.f, kSliderValueWidth - textW));
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted(text);
+        return changedNow;
+    }
+
     // A muted label, then a slider filling the rest of the row.
     bool sliderRow(char const* label, char const* id, float* value, float min, float max, char const* format, bool enabled) {
         if (!matches(label)) return false;
         ImGui::BeginDisabled(!enabled);
-        fieldLabel(label);
-        ImGui::SameLine(110.f);
-        ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
-        bool changedNow = ImGui::SliderFloat(id, value, min, max, format, ImGuiSliderFlags_AlwaysClamp);
+        ImGui::AlignTextToFramePadding();
+        sliderLabel(label);
+        bool changedNow = slider(id, value, min, max, format, ImGui::GetContentRegionAvail().x);
         ImGui::EndDisabled();
         ImGui::Dummy({0.f, 8.f});
         return changedNow;
@@ -314,11 +350,10 @@ namespace {
         option("Speedhack", speedhack, "Speeds up or slows down the whole game.");
         if (speedhack && matches("Speed")) {
             ImGui::BeginDisabled(!*speedhack);
-            fieldLabel("Speed");
-            ImGui::SameLine(110.f);
+            ImGui::AlignTextToFramePadding();
+            sliderLabel("Speed");
             float reset = 70.f;
-            ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - reset - 10.f);
-            if (ImGui::SliderFloat("##speed", s_ui->speed, 0.1f, 5.f, "%.2fx", ImGuiSliderFlags_AlwaysClamp)) {
+            if (slider("##speed", s_ui->speed, 0.1f, 5.f, "%.2fx", ImGui::GetContentRegionAvail().x - reset - 10.f)) {
                 changed();
             }
             ImGui::SameLine();
@@ -471,6 +506,158 @@ namespace {
         option("Smooth Editor Trail", flag("smooth-trail"), "The playtest trail updates every frame.");
     }
 
+    // Row of equal-width buttons with one picked; returns the clicked index or -1.
+    int segmented(char const* id, char const* const* labels, int count, int selected, bool const* enabled) {
+        ImGui::PushID(id);
+        float spacing = 6.f;
+        float w = (ImGui::GetContentRegionAvail().x - spacing * (count - 1)) / count;
+        int clicked = -1;
+        for (int i = 0; i < count; ++i) {
+            if (i) ImGui::SameLine(0.f, spacing);
+            bool on = i == selected;
+            ImGui::BeginDisabled(enabled && !enabled[i]);
+            ImGui::PushStyleColor(ImGuiCol_Button, on ? accentVec(0.28f) : rgb(255, 255, 255, 0.07f));
+            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, on ? accentVec(0.36f) : rgb(255, 255, 255, 0.12f));
+            ImGui::PushStyleColor(ImGuiCol_Text, on ? kText : mix(kMuted, kText, 0.5f));
+            ImGui::PushFont(on ? s_bold : s_font, 0.f);
+            if (ImGui::Button(labels[i], {w, 30.f})) clicked = i;
+            if (on) {
+                ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+                ImGui::GetWindowDrawList()->AddRect(a, b, iceU32(0.55f), ImGui::GetStyle().FrameRounding);
+            }
+            ImGui::PopFont();
+            ImGui::PopStyleColor(3);
+            ImGui::EndDisabled();
+        }
+        ImGui::PopID();
+        return clicked;
+    }
+
+    void mutedWrapped(char const* text) {
+        ImGui::PushFont(nullptr, 14.f);
+        ImGui::PushStyleColor(ImGuiCol_Text, kMuted);
+        ImGui::PushTextWrapPos(0.f);
+        ImGui::TextUnformatted(text);
+        ImGui::PopTextWrapPos();
+        ImGui::PopStyleColor();
+        ImGui::PopFont();
+    }
+
+    void drawMacro() {
+        auto const* m = s_ui->macro;
+        if (!m || !m->state || !m->setState) {
+            mutedWrapped("Macros aren't available here.");
+            return;
+        }
+        int state = m->state();
+        int count = m->inputCount ? m->inputCount() : 0;
+        char line[160];
+
+        if (matches("Record and play")) {
+            section("Record and play");
+            char const* modes[] = {"Off", "Record", "Play"};
+            bool enabled[] = {true, true, count > 0};
+            int pick = segmented("##mode", modes, 3, state, enabled);
+            if (pick >= 0 && pick != state) m->setState(pick);
+            ImGui::Dummy({0.f, 2.f});
+            if (state == 1) {
+                std::snprintf(line, sizeof(line),
+                    "Recording: %d input%s. Restart the level to record from the start. "
+                    "Dying at a checkpoint drops what came after it.", count, count == 1 ? "" : "s");
+            }
+            else if (state == 2) {
+                int done = m->playIndex ? m->playIndex() : 0;
+                std::snprintf(line, sizeof(line),
+                    "Playing: %d of %d inputs. Your own clicks are ignored until you turn this off. "
+                    "Counts as a cheat for Safe Mode.", done, count);
+            }
+            else {
+                std::snprintf(line, sizeof(line), "Off. Your clicks work as normal.");
+            }
+            mutedWrapped(line);
+            ImGui::Dummy({0.f, 10.f});
+        }
+
+        static char name[64] = "";
+        if (matches("Current macro")) {
+            section("Current macro");
+            char const* level = m->levelName ? m->levelName() : nullptr;
+            if (count == 0) std::snprintf(line, sizeof(line), "Empty. Pick Record and play a level.");
+            else if (level && *level) std::snprintf(line, sizeof(line), "%d inputs, made on %s.", count, level);
+            else std::snprintf(line, sizeof(line), "%d inputs.", count);
+            ImGui::TextUnformatted(line);
+            ImGui::Dummy({0.f, 4.f});
+
+            float buttons = 70.f + 70.f + 2.f * ImGui::GetStyle().ItemSpacing.x;
+            ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - buttons);
+            ImGui::InputTextWithHint("##name", "Macro name", name, sizeof(name));
+            ImGui::SameLine();
+            ImGui::BeginDisabled(count == 0 || !name[0] || !m->save);
+            if (ImGui::Button("Save", {70.f, 0.f})) m->save(name);
+            ImGui::EndDisabled();
+            ImGui::SameLine();
+            ImGui::BeginDisabled(count == 0 || state == 2 || !m->clear);
+            if (ImGui::Button("Clear", {70.f, 0.f})) m->clear();
+            ImGui::EndDisabled();
+            ImGui::Dummy({0.f, 10.f});
+        }
+
+        if (matches("Saved macros")) {
+            section("Saved macros");
+            // Which row's Delete was clicked once and is waiting for a second click.
+            static int confirm = -1;
+            int files = m->fileCount ? m->fileCount() : 0;
+            if (files == 0) mutedWrapped("No .frm files yet.");
+            for (int i = 0; i < files; ++i) {
+                char const* file = m->fileName(i);
+                ImGui::PushID(i);
+                float right = 70.f + 80.f + ImGui::GetStyle().ItemSpacing.x;
+                ImVec2 start = ImGui::GetCursorPos();
+                float width = ImGui::GetContentRegionAvail().x;
+                ImGui::AlignTextToFramePadding();
+                ImGui::PushClipRect(ImGui::GetCursorScreenPos(),
+                    ImGui::GetCursorScreenPos() + ImVec2(width - right - 8.f, 40.f), true);
+                ImGui::Text("%s.frm", file);
+                ImGui::PopClipRect();
+                ImGui::SameLine();
+                ImGui::SetCursorPos({start.x + width - right, start.y});
+                if (ImGui::Button("Load", {70.f, 0.f}) && m->load) {
+                    if (m->load(file)) std::snprintf(name, sizeof(name), "%s", file);
+                    confirm = -1;
+                }
+                ImGui::SameLine();
+                bool asking = confirm == i;
+                bool removed = false;
+                if (asking) ImGui::PushStyleColor(ImGuiCol_Button, rgb(255, 110, 130, 0.35f));
+                if (ImGui::Button(asking ? "Sure?" : "Delete", {80.f, 0.f})) {
+                    if (asking && m->remove) {
+                        m->remove(file); // the list changes under us: stop here this frame
+                        removed = true;
+                        confirm = -1;
+                    }
+                    else confirm = i;
+                }
+                if (asking) ImGui::PopStyleColor();
+                ImGui::PopID();
+                if (removed) break;
+            }
+            ImGui::Dummy({0.f, 4.f});
+            if (m->openFolder) {
+                if (ImGui::Button("Open folder")) m->openFolder();
+                ImGui::SameLine();
+            }
+            if (m->refresh && ImGui::Button("Refresh")) {
+                m->refresh();
+                confirm = -1;
+            }
+            char const* msg = m->message ? m->message() : nullptr;
+            if (msg && *msg) {
+                ImGui::Dummy({0.f, 2.f});
+                mutedWrapped(msg);
+            }
+        }
+    }
+
     // Round color swatch; returns true when clicked.
     bool swatch(char const* id, ImVec4 color, bool selected) {
         float r = 11.f;
@@ -516,16 +703,10 @@ namespace {
             ImGui::Dummy({0.f, 10.f});
         }
 
-        if (matches("Glass opacity")) {
-            fieldLabel("Glass opacity");
-            ImGui::SameLine(120.f);
-            float percent = *s_ui->glassOpacity * 100.f;
-            ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
-            if (ImGui::SliderFloat("##glass", &percent, 30.f, 95.f, "%.0f%%", ImGuiSliderFlags_AlwaysClamp)) {
-                *s_ui->glassOpacity = percent / 100.f;
-                changed();
-            }
-            ImGui::Dummy({0.f, 10.f});
+        float percent = *s_ui->glassOpacity * 100.f;
+        if (sliderRow("Glass opacity", "##glass", &percent, 30.f, 95.f, "%.0f%%", true)) {
+            *s_ui->glassOpacity = percent / 100.f;
+            changed();
         }
 
         if (!s_search[0]) {
@@ -543,9 +724,11 @@ namespace {
             ImGui::PopFont();
             ImGui::PushFont(nullptr, 14.f);
             ImGui::PushStyleColor(ImGuiCol_Text, kMuted);
+            ImGui::PushTextWrapPos(0.f); // wrap at the panel's edge
             ImGui::Text("%s %s", s_ui->title ? s_ui->title : "Frostbyte Menu", s_ui->version ? s_ui->version : "");
             ImGui::TextUnformatted("Open or close it with Insert. Change the key in the mod's settings.");
             ImGui::TextUnformatted("Made with AI assistance.");
+            ImGui::PopTextWrapPos();
             ImGui::PopStyleColor();
             ImGui::PopFont();
         }
@@ -563,6 +746,7 @@ namespace {
         {"Level", drawLevel},
         {"Bypass", drawBypass},
         {"Creator", drawCreator},
+        {"Macro", drawMacro},
         {"Menu", drawMenuTab},
     };
     constexpr int kTabCount = sizeof(kTabs) / sizeof(kTabs[0]);
