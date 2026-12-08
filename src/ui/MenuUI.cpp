@@ -395,6 +395,7 @@ namespace {
         option("Shadow Mode", flag("shadow-mode"), "Everything solid turns pure black on a gray world, and only objects you can touch are shown. Restart the level after turning it on.");
         option("Show Hitboxes", flag("hitboxes"), "Shows hitboxes outside of practice mode.");
         option("Hitboxes on Death", flag("hitboxes-on-death"), "Shows hitboxes only after you die, to see what hit you.");
+        option("Hitborders", flag("hitborders"), "Shrinks your hitbox to a dot and grows every other hitbox to match, so you see the real gaps. Red kills, blue is solid, green is orbs, pads and portals.");
         option("Show FPS", flag("show-fps"), "Shows an FPS counter in the top left corner.");
         option("Accurate Percentage", flag("accurate-percent"), "Shows the percentage with two decimals.");
 

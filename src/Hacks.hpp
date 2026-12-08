@@ -31,6 +31,7 @@
     X(shadowMode, "shadow-mode", false)                          \
     X(hitboxes, "hitboxes", false)                          \
     X(hitboxesOnDeath, "hitboxes-on-death", false)          \
+    X(hitborders, "hitborders", false)                      \
     X(showFps, "show-fps", false)                           \
     X(noDeathEffect, "no-death-effect", false)              \
     X(noRespawnBlink, "no-respawn-blink", false)            \
@@ -153,7 +154,7 @@ namespace hacks {
 
     // Left out of Lite because they add work every frame.
     inline char const* const kLiteExcluded[] = {
-        "hitboxes", "hitboxes-on-death", "fps-unlock", "audio-sync",
+        "hitboxes", "hitboxes-on-death", "hitborders", "fps-unlock", "audio-sync",
         "pitch-shift", "solid-wave", "practice-coins",
     };
 

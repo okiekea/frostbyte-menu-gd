@@ -1,0 +1,156 @@
+#include "../Hacks.hpp"
+#include "../hitborders/Geometry.hpp"
+
+#include <Geode/modify/PlayLayer.hpp>
+
+using namespace geode::prelude;
+
+// ---- Hitborders: the player's hitbox as a dot, every other hitbox grown to
+// match (see src/hitborders/Geometry.hpp). Red: hazards, grown by the
+// player's outer (red) hitbox, which is what they kill. Blue: solid blocks,
+// grown by the inner (blue) hitbox, the one that gets crushed. Green: orbs,
+// pads, portals and collectibles, grown by the outer hitbox that triggers
+// them. Slopes are left out: GD's slope collision isn't a plain shape.
+
+#ifndef FROSTBYTE_LITE
+namespace {
+    using hitborders::Vec;
+
+    enum class Kind { None, Hazard, Solid, Trigger };
+
+    Kind kindOf(GameObject* object) {
+        if (object->m_isNoTouch || object->m_isDisabled || object->m_isDisabled2) return Kind::None;
+        switch (object->m_objectType) {
+            case GameObjectType::Hazard:
+            case GameObjectType::AnimatedHazard:
+                return Kind::Hazard;
+            case GameObjectType::Solid:
+            case GameObjectType::Breakable:
+                return Kind::Solid;
+            case GameObjectType::Decoration:
+            case GameObjectType::Modifier:
+            case GameObjectType::Special:
+            case GameObjectType::EnterEffectObject:
+            case GameObjectType::CollisionObject:
+            case GameObjectType::Slope:
+                return Kind::None;
+            default:
+                return Kind::Trigger;
+        }
+    }
+
+    // Inner (blue) hitbox side in units, from the GD docs' player hitbox table:
+    // 9 normal, 10 mini, 3 for the wave.
+    float innerSize(PlayerObject* player) {
+        if (player->m_isDart) return 3.f;
+        return player->m_vehicleSize < 1.f ? 10.f : 9.f;
+    }
+
+    // The object's own hitbox as a convex shape (empty if it has none).
+    std::vector<Vec> shapeOf(GameObject* object) {
+        if (!object->m_isRotationAligned) {
+            if (object->m_isOrientedBoxDirty) object->updateOrientedBox();
+            if (auto* box = object->getOrientedBox()) {
+                std::vector<Vec> out;
+                for (auto const& c : box->m_corners) out.push_back({c.x, c.y});
+                return out;
+            }
+        }
+        auto const& r = object->getObjectRect();
+        if (r.size.width <= 0.f || r.size.height <= 0.f) return {};
+        return {{r.getMinX(), r.getMinY()}, {r.getMaxX(), r.getMinY()}, {r.getMaxX(), r.getMaxY()}, {r.getMinX(), r.getMaxY()}};
+    }
+
+    void drawShape(CCDrawNode* node, std::vector<Vec> const& shape, ccColor4F const& color) {
+        if (shape.size() < 3) return;
+        std::vector<CCPoint> points;
+        points.reserve(shape.size());
+        for (auto const& v : shape) points.emplace_back(v.x, v.y);
+        ccColor4F fill = {color.r, color.g, color.b, 0.12f};
+        node->drawPolygon(points.data(), static_cast<unsigned>(points.size()), fill, 0.6f, color);
+    }
+
+    void drawDot(CCDrawNode* node, PlayerObject* player) {
+        auto const& r = player->getObjectRect();
+        CCPoint center = {r.getMidX(), r.getMidY()};
+        node->drawDot(center, 2.6f, {0.f, 0.f, 0.f, 0.85f});
+        node->drawDot(center, 1.8f, {1.f, 1.f, 1.f, 1.f});
+    }
+}
+
+class $modify(FBHitbordersPL, PlayLayer) {
+    struct Fields {
+        Ref<CCDrawNode> node;
+    };
+
+    void postUpdate(float dt) {
+        PlayLayer::postUpdate(dt);
+        this->drawHitborders();
+    }
+
+    void drawHitborders() {
+        auto& node = m_fields->node;
+        if (!hacks::hitborders || !m_player1 || !m_objectLayer) {
+            if (node) {
+                node->clear();
+                node->setVisible(false);
+            }
+            return;
+        }
+        if (!node) {
+            node = CCDrawNode::create();
+            node->setBlendFunc({GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA});
+            m_objectLayer->addChild(node, 1001); // above GD's own hitboxes (1000)
+        }
+        node->m_bUseArea = false;
+        node->setVisible(true);
+        node->clear();
+
+        // Player 1's size sets the growth; in dual mode both players get a dot.
+        auto const& outer = m_player1->getObjectRect();
+        float outerHW = outer.size.width / 2.f, outerHH = outer.size.height / 2.f;
+        float innerH = innerSize(m_player1) / 2.f;
+
+        ccColor4F const red = {1.f, 0.27f, 0.32f, 0.95f};
+        ccColor4F const blue = {0.35f, 0.65f, 1.f, 0.95f};
+        ccColor4F const green = {0.35f, 1.f, 0.55f, 0.8f};
+
+        // Only the sections GD has on screen.
+        int sectionsX = static_cast<int>(m_sections.size());
+        for (int x = std::max(0, m_leftSectionIndex); x <= m_rightSectionIndex && x < sectionsX; ++x) {
+            auto* column = m_sections[x];
+            auto* sizes = x < static_cast<int>(m_sectionSizes.size()) ? m_sectionSizes[x] : nullptr;
+            if (!column || !sizes) continue;
+            int sectionsY = static_cast<int>(std::min(column->size(), sizes->size()));
+            for (int y = std::max(0, m_bottomSectionIndex); y <= m_topSectionIndex && y < sectionsY; ++y) {
+                auto* objects = (*column)[y];
+                if (!objects) continue;
+                int count = std::min((*sizes)[y], static_cast<int>(objects->size()));
+                for (int i = 0; i < count; ++i) {
+                    auto* object = (*objects)[i];
+                    if (!object) continue;
+                    Kind kind = kindOf(object);
+                    if (kind == Kind::None) continue;
+
+                    float hw = kind == Kind::Solid ? innerH : outerHW;
+                    float hh = kind == Kind::Solid ? innerH : outerHH;
+                    auto const& color = kind == Kind::Hazard ? red : kind == Kind::Solid ? blue : green;
+
+                    if (object->m_objectRadius > 0.f && kind == Kind::Hazard) {
+                        // Saws and other round hazards: circle grown by a box.
+                        auto const& r = object->getObjectRect();
+                        Vec center = {r.getMidX(), r.getMidY()};
+                        drawShape(node, hitborders::roundedBox(center, object->m_objectRadius, hw, hh), color);
+                        continue;
+                    }
+                    auto shape = shapeOf(object);
+                    if (!shape.empty()) drawShape(node, hitborders::growByBox(shape, hw, hh), color);
+                }
+            }
+        }
+
+        drawDot(node, m_player1);
+        if (m_gameState.m_isDualMode && m_player2) drawDot(node, m_player2);
+    }
+};
+#endif

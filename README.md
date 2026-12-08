@@ -10,7 +10,7 @@ A frosted-glass ImGui hack menu for Geometry Dash 2.2091 (Windows), built as a
 Around 84 toggles across seven tabs, plus a macro recorder:
 
 - **Universal**: speedhack (with music sync), FPS unlock, pitch shift, no transitions, keep running in background, lock cursor, safe mode
-- **Visual**: hitboxes, FPS counter, accurate percentage, no shake / glow / particles / shaders / portal lightning, hide parts of the level UI
+- **Visual**: hitboxes, hitborders (your hitbox as a dot, everything else grown to match), FPS counter, accurate percentage, no shake / glow / particles / shaders / portal lightning, hide parts of the level UI
 - **Player**: noclip, jump hack, autoclicker, auto kill, respawn delay, trail and effect options
 - **Level**: auto practice, practice coins, force platformer, freeze attempts, legacy reverse physics
 - **Bypass**: unlock icons, shops, vaults and main levels, text limits, comment history, low volume
@@ -44,7 +44,7 @@ Each release has two files. Install one of them, not both (they share a mod ID).
 - **Full** (`frostbyte-menu-full.geode`): everything, with the blurred glass background.
 - **Lite** (`frostbyte-menu-lite.geode`): for slower PCs. No background blur,
   animations off by default, and none of the hacks that add work every frame:
-  hitboxes, hitboxes on death, unlock FPS, music speed sync, pitch shift, solid
+  hitboxes, hitboxes on death, hitborders, unlock FPS, music speed sync, pitch shift, solid
   wave trail and practice coins.
 
 ## Building
