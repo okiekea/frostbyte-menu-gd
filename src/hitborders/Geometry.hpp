@@ -22,7 +22,21 @@ namespace hitborders {
     // centered on the point: the hull of every corner offset by (±hw, ±hh).
     std::vector<Vec> growByBox(std::vector<Vec> const& shape, float hw, float hh);
 
-    // A circle grown by a box: a rectangle with rounded corners, as a polygon.
-    // `segments` points per corner arc.
-    std::vector<Vec> roundedBox(Vec center, float radius, float hw, float hh, int segments = 6);
+    // A circle as a polygon.
+    std::vector<Vec> circle(Vec center, float radius, int segments = 24);
+
+    // Round hazards in levels without "Fix Radius Collision". GD's check there
+    // (GJBaseGameLayer::objectIntersectsCircle) only asks whether the circle's
+    // center is inside the player's box, or within the radius of one of the
+    // box's corners. Where the player's center can't be is then the box
+    // around the circle's center plus a circle at each corner: these five
+    // convex pieces.
+    std::vector<std::vector<Vec>> cornerLobes(Vec center, float radius, float hw, float hh, int segments = 20);
+
+    struct Segment {
+        Vec a, b;
+    };
+    // Outline of the union of convex shapes: their edges, minus the parts
+    // inside another shape.
+    std::vector<Segment> unionOutline(std::vector<std::vector<Vec>> const& shapes);
 }

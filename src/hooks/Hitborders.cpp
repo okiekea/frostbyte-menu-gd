@@ -10,7 +10,8 @@ using namespace geode::prelude;
 // player's outer (red) hitbox, which is what they kill. Blue: solid blocks,
 // grown by the inner (blue) hitbox, the one that gets crushed. Green: orbs,
 // pads, portals and collectibles, grown by the outer hitbox that triggers
-// them. Slopes are left out: GD's slope collision isn't a plain shape.
+// them. Round hazards follow GD's own circle checks (drawRoundHazard).
+// Slopes are left out: GD's slope collision isn't a plain shape.
 
 #ifndef FROSTBYTE_LITE
 namespace {
@@ -70,6 +71,36 @@ namespace {
         node->drawPolygon(points.data(), static_cast<unsigned>(points.size()), fill, 0.6f, color);
     }
 
+    // Several overlapping convex pieces filled, with one outline around them all.
+    void drawUnion(CCDrawNode* node, std::vector<std::vector<Vec>> const& pieces, ccColor4F const& color) {
+        ccColor4F fill = {color.r, color.g, color.b, 0.12f};
+        ccColor4F none = {0.f, 0.f, 0.f, 0.f};
+        for (auto const& piece : pieces) {
+            std::vector<CCPoint> points;
+            for (auto const& v : piece) points.emplace_back(v.x, v.y);
+            node->drawPolygon(points.data(), static_cast<unsigned>(points.size()), fill, 0.f, none);
+        }
+        for (auto const& seg : hitborders::unionOutline(pieces)) {
+            node->drawSegment({seg.a.x, seg.a.y}, {seg.b.x, seg.b.y}, 0.3f, color);
+        }
+    }
+
+    // Round hazards (saws), using GD's own two checks. GD scales the radius
+    // by the larger of the object's scales (GameObject::getObjectRadius).
+    void drawRoundHazard(CCDrawNode* node, GameObject* object, float hw, float hh, bool fixedRadius, ccColor4F const& color) {
+        float radius = object->m_objectRadius * std::max(object->m_scaleX, object->m_scaleY);
+        auto pos = object->getRealPosition();
+        Vec center = {pos.x, pos.y};
+        if (fixedRadius) {
+            // GJBaseGameLayer::playerIntersectsCircle: the player counts as a
+            // circle half its width across, so the border is one bigger circle.
+            drawShape(node, hitborders::circle(center, radius + hw, 32), color);
+        }
+        else {
+            drawUnion(node, hitborders::cornerLobes(center, radius, hw, hh), color);
+        }
+    }
+
     void drawDot(CCDrawNode* node, PlayerObject* player) {
         auto const& r = player->getObjectRect();
         CCPoint center = {r.getMidX(), r.getMidY()};
@@ -110,6 +141,9 @@ class $modify(FBHitbordersPL, PlayLayer) {
         auto const& outer = m_player1->getObjectRect();
         float outerHW = outer.size.width / 2.f, outerHH = outer.size.height / 2.f;
         float innerH = innerSize(m_player1) / 2.f;
+        // Which of GD's two round-hazard checks this level uses. Assumed from
+        // the setting's description; the code that picks one is inlined.
+        bool fixedRadius = m_levelSettings && m_levelSettings->m_fixRadiusCollision;
 
         ccColor4F const red = {1.f, 0.27f, 0.32f, 0.95f};
         ccColor4F const blue = {0.35f, 0.65f, 1.f, 0.95f};
@@ -137,10 +171,7 @@ class $modify(FBHitbordersPL, PlayLayer) {
                     auto const& color = kind == Kind::Hazard ? red : kind == Kind::Solid ? blue : green;
 
                     if (object->m_objectRadius > 0.f && kind == Kind::Hazard) {
-                        // Saws and other round hazards: circle grown by a box.
-                        auto const& r = object->getObjectRect();
-                        Vec center = {r.getMidX(), r.getMidY()};
-                        drawShape(node, hitborders::roundedBox(center, object->m_objectRadius, hw, hh), color);
+                        drawRoundHazard(node, object, hw, hh, fixedRadius, color);
                         continue;
                     }
                     auto shape = shapeOf(object);
