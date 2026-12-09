@@ -11,13 +11,16 @@ using namespace geode::prelude;
 // grown by the inner (blue) hitbox, the one that gets crushed. Green: orbs,
 // pads, portals and collectibles, grown by the outer hitbox that triggers
 // them. Round hazards follow GD's own circle checks (drawRoundHazard).
-// Slopes are left out: GD's slope collision isn't a plain shape.
+// Slopes: GD snaps the corner of the player's outer box to the slope's
+// surface (GameObject::slopeYPos(CCRect)), so each slope's triangle is grown
+// by the outer box, and the dot rides its sloped edge. Blue, or red for
+// hazard slopes.
 
 #ifndef FROSTBYTE_LITE
 namespace {
     using hitborders::Vec;
 
-    enum class Kind { None, Hazard, Solid, Trigger };
+    enum class Kind { None, Hazard, Solid, Trigger, Slope };
 
     Kind kindOf(GameObject* object) {
         if (object->m_isNoTouch || object->m_isDisabled || object->m_isDisabled2) return Kind::None;
@@ -28,12 +31,13 @@ namespace {
             case GameObjectType::Solid:
             case GameObjectType::Breakable:
                 return Kind::Solid;
+            case GameObjectType::Slope:
+                return Kind::Slope;
             case GameObjectType::Decoration:
             case GameObjectType::Modifier:
             case GameObjectType::Special:
             case GameObjectType::EnterEffectObject:
             case GameObjectType::CollisionObject:
-            case GameObjectType::Slope:
                 return Kind::None;
             default:
                 return Kind::Trigger;
@@ -60,6 +64,25 @@ namespace {
         auto const& r = object->getObjectRect();
         if (r.size.width <= 0.f || r.size.height <= 0.f) return {};
         return {{r.getMinX(), r.getMinY()}, {r.getMaxX(), r.getMinY()}, {r.getMaxX(), r.getMaxY()}, {r.getMinX(), r.getMaxY()}};
+    }
+
+    // A slope's triangle, from its rect and GD's own surface height at each
+    // end (GameObject::slopeYPos). The right-angle corner sits under the high
+    // end of a floor slope, or over the low end of a ceiling slope. Empty for
+    // slopes at odd angles, which GD collides another way
+    // (PlayerObject::handleRotatedSlopeCollision).
+    std::vector<Vec> slopeTriangle(GameObject* object) {
+        if (!object->m_isRotationAligned) return {};
+        auto const& r = object->getObjectRect();
+        if (r.size.width <= 0.f || r.size.height <= 0.f) return {};
+        float x0 = r.getMinX(), x1 = r.getMaxX();
+        float y0 = static_cast<float>(object->slopeYPos(x0));
+        float y1 = static_cast<float>(object->slopeYPos(x1));
+        bool floorTop = object->slopeFloorTop();
+        // the end farther from the solid side: higher for a floor, lower for a ceiling
+        bool farIsRight = floorTop ? y1 > y0 : y1 < y0;
+        Vec corner = {farIsRight ? x1 : x0, floorTop ? r.getMinY() : r.getMaxY()};
+        return {{x0, y0}, {x1, y1}, corner};
     }
 
     void drawShape(CCDrawNode* node, std::vector<Vec> const& shape, ccColor4F const& color) {
@@ -170,6 +193,11 @@ class $modify(FBHitbordersPL, PlayLayer) {
                     float hh = kind == Kind::Solid ? innerH : outerHH;
                     auto const& color = kind == Kind::Hazard ? red : kind == Kind::Solid ? blue : green;
 
+                    if (kind == Kind::Slope) {
+                        auto tri = slopeTriangle(object);
+                        if (!tri.empty()) drawShape(node, hitborders::growByBox(tri, outerHW, outerHH), object->m_slopeIsHazard ? red : blue);
+                        continue;
+                    }
                     if (object->m_objectRadius > 0.f && kind == Kind::Hazard) {
                         drawRoundHazard(node, object, hw, hh, fixedRadius, color);
                         continue;
