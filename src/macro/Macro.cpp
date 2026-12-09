@@ -1,6 +1,8 @@
 #include "Macro.hpp"
 #include "../Hacks.hpp"
 
+#include <asp/fs/std.hpp>
+
 #include <algorithm>
 #include <cctype>
 #include <fstream>
@@ -16,7 +18,7 @@ namespace {
     std::string s_message;
 
     std::filesystem::path folder() {
-        return Mod::get()->getSaveDir() / "macros";
+        return std::filesystem::path((Mod::get()->getSaveDir() / "macros").native());
     }
 
     // Keeps a name usable as a file name on every platform.
@@ -161,7 +163,7 @@ bool macro::remove(std::string const& name) {
 void macro::openFolder() {
     std::error_code ec;
     std::filesystem::create_directories(folder(), ec);
-    geode::utils::file::openFolder(folder());
+    geode::utils::file::openFolder(asp::fs::Path::fromStdPath(folder()));
 }
 
 std::string const& macro::message() { return s_message; }
