@@ -2,6 +2,7 @@
 #include "../hitborders/Geometry.hpp"
 
 #include <Geode/modify/PlayLayer.hpp>
+#include <deque>
 
 using namespace geode::prelude;
 
@@ -124,18 +125,51 @@ namespace {
         }
     }
 
-    void drawDot(CCDrawNode* node, PlayerObject* player) {
+    CCPoint dotCenter(PlayerObject* player) {
         auto const& r = player->getObjectRect();
-        CCPoint center = {r.getMidX(), r.getMidY()};
-        node->drawDot(center, 2.6f, {0.f, 0.f, 0.f, 0.85f});
-        node->drawDot(center, 1.8f, {1.f, 1.f, 1.f, 1.f});
+        return {r.getMidX(), r.getMidY()};
+    }
+
+    void drawDot(CCDrawNode* node, PlayerObject* player) {
+        CCPoint center = dotCenter(player);
+        node->drawDot(center, 0.9f, {0.f, 0.f, 0.f, 0.85f});
+        node->drawDot(center, 0.6f, {1.f, 1.f, 1.f, 1.f});
+    }
+
+    // The dot's path: a thin white line that fades out toward its oldest end.
+    constexpr std::size_t kTrailPoints = 300;
+    constexpr float kTrailStep = 1.5f;  // units moved before a new point
+    constexpr float kTrailBreak = 60.f; // a jump this big (teleport) starts a new line
+
+    void addTrailPoint(std::deque<CCPoint>& trail, CCPoint point) {
+        if (!trail.empty() && trail.back().getDistance(point) < kTrailStep) return;
+        trail.push_back(point);
+        while (trail.size() > kTrailPoints) trail.pop_front();
+    }
+
+    void drawTrail(CCDrawNode* node, std::deque<CCPoint> const& trail) {
+        if (trail.size() < 2) return;
+        float n = static_cast<float>(trail.size());
+        for (std::size_t i = 1; i < trail.size(); ++i) {
+            if (trail[i - 1].getDistance(trail[i]) > kTrailBreak) continue;
+            float alpha = 0.9f * static_cast<float>(i) / n;
+            node->drawSegment(trail[i - 1], trail[i], 0.3f, {1.f, 1.f, 1.f, alpha});
+        }
     }
 }
 
 class $modify(FBHitbordersPL, PlayLayer) {
     struct Fields {
         Ref<CCDrawNode> node;
+        std::deque<CCPoint> trail1;
+        std::deque<CCPoint> trail2;
     };
+
+    void resetLevel() {
+        m_fields->trail1.clear();
+        m_fields->trail2.clear();
+        PlayLayer::resetLevel();
+    }
 
     void postUpdate(float dt) {
         PlayLayer::postUpdate(dt);
@@ -208,8 +242,15 @@ class $modify(FBHitbordersPL, PlayLayer) {
             }
         }
 
+        auto& f = *m_fields.self();
+        bool dual = m_gameState.m_isDualMode && m_player2;
+        if (!m_player1->m_isDead) addTrailPoint(f.trail1, dotCenter(m_player1));
+        if (dual && !m_player2->m_isDead) addTrailPoint(f.trail2, dotCenter(m_player2));
+        drawTrail(node, f.trail1);
+        drawTrail(node, f.trail2);
+
         drawDot(node, m_player1);
-        if (m_gameState.m_isDualMode && m_player2) drawDot(node, m_player2);
+        if (dual) drawDot(node, m_player2);
     }
 };
 #endif
